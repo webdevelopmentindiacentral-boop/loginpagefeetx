@@ -1,0 +1,494 @@
+<!doctype html>
+<html lang="hi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Admin Dashboard — Company (Light)</title>
+<style>
+  :root{
+    --bg:#f8fafc; --card:#ffffff; --muted:#6b7280; --accent:#0ea5e9; --accent2:#60a5fa;
+    --text:#0f172a; --border:#e6eef6;
+  }
+  *{box-sizing:border-box;font-family:Inter,system-ui,Arial}
+  body{margin:0;background:linear-gradient(180deg,#ffffff,#f1f5f9);color:var(--text)}
+  .wrap{max-width:1100px;margin:18px auto;padding:18px}
+  .card{background:var(--card);padding:16px;border-radius:12px;box-shadow:0 6px 18px rgba(15,23,42,0.06);border:1px solid var(--border)}
+  header{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
+  h1{margin:0;font-size:18px}
+  input,select,textarea,button{width:100%;padding:10px;border-radius:8px;border:1px solid #cbd5e1;background:transparent;color:var(--text);margin-bottom:10px}
+  button{background:linear-gradient(90deg,var(--accent),var(--accent2));color:#04222f;font-weight:600;border:0;cursor:pointer}
+  nav .menu{padding:10px;border-radius:8px;margin-bottom:8px;cursor:pointer;border:1px solid transparent}
+  nav .active{background:linear-gradient(90deg,var(--accent),var(--accent2));color:#04222f}
+  .grid{display:grid;grid-template-columns:260px 1fr;gap:14px}
+  .view{display:none}
+  table{width:100%;border-collapse:collapse}
+  th,td{padding:8px;border-bottom:1px dashed #eef2f7;text-align:left}
+  .small{font-size:13px;color:var(--muted)}
+  .controls{display:flex;align-items:center;gap:12px}
+  .overlay{position:fixed;left:0;top:0;width:100%;height:100%;background:rgba(255,255,255,0.85);display:flex;align-items:center;justify-content:center;z-index:9999;backdrop-filter:blur(2px)}
+  .spinner{width:52px;height:52px;border-radius:50%;border:6px solid #e6eef6;border-top-color:var(--accent);animation:spin 1s linear infinite}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  .status{display:inline-flex;align-items:center;gap:8px}
+  .dot{width:10px;height:10px;border-radius:50%}
+  .dot.ok{background:#10b981}
+  .dot.fail{background:#ef4444}
+  @media(max-width:900px){.grid{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="wrap card">
+  <header>
+    <h1>Firebase Admin Panel</h1>
+    <div class="controls">
+      <div class="status"><div id="connDot" class="dot"></div><div id="connText" class="small">Checking connection...</div></div>
+      <button id="reloadBtn">Reload</button>
+    </div>
+  </header>
+
+  <!-- LOGIN -->
+  <div id="loginBox" class="card" style="padding:14px">
+    <label class="small">Login as</label>
+    <select id="roleSelect">
+      <option value="employee">Employee</option>
+      <option value="admin">Admin</option>
+    </select>
+
+    <div id="empLogin">
+      <input id="empPhone" placeholder="Phone">
+      <input id="empPass" type="password" placeholder="Password">
+      <button id="empLoginBtn">Login</button>
+    </div>
+
+    <div id="adminLogin" style="display:none">
+      <input id="adminUser" placeholder="Admin Username">
+      <input id="adminPass" type="password" placeholder="Admin Password">
+      <button id="adminLoginBtn">Login as Admin</button>
+      <p class="small" style="opacity:.7;margin:0">Default admin: <strong>854315</strong> / <strong>2996</strong></p>
+    </div>
+  </div>
+
+  <!-- DASHBOARD -->
+  <div id="dash" style="display:none" class="card">
+    <div class="grid">
+      <nav>
+        <div class="menu active" data-view="tasksView">Tasks</div>
+        <div class="menu" data-view="walletView">Wallet</div>
+        <div class="menu" data-view="profileView">Profile</div>
+        <div class="menu" data-view="ticketView">Tickets</div>
+        <div class="menu" id="adminMenu" data-view="adminView" style="display:none">Admin Panel</div>
+        <div class="menu" id="logoutBtn">Logout</div>
+      </nav>
+
+      <section>
+        <!-- TASKS -->
+        <div class="view" id="tasksView" style="display:block">
+          <h3>Tasks</h3>
+          <table>
+            <thead><tr><th>Title</th><th>Status</th><th>Action</th></tr></thead>
+            <tbody id="taskBody"></tbody>
+          </table>
+          <div id="adminTaskAdd" style="display:none;margin-top:10px">
+            <input id="newTaskTitle" placeholder="Task title">
+            <select id="assignTaskTo"></select>
+            <button id="addTaskBtn">Add Task</button>
+          </div>
+        </div>
+
+        <!-- WALLET + PAYOUT -->
+        <div class="view" id="walletView">
+          <h3>Wallet</h3>
+          <p class="small">Your Balance: ₹<span id="walletBalance">0</span></p>
+
+          <!-- EMPLOYEE PAYOUT BOX -->
+          <div id="walletEmp" style="margin-top:12px;">
+            <input id="payoutAmount" placeholder="Payout amount">
+            <button id="payoutRequestBtn">Request Payout</button>
+
+            <h4>Your Payout Requests</h4>
+            <table>
+              <thead><tr><th>Amount</th><th>Status</th></tr></thead>
+              <tbody id="myPayouts"></tbody>
+            </table>
+          </div>
+
+          <!-- ADMIN WALLET MANAGEMENT -->
+          <div id="walletAdmin" style="display:none;margin-top:20px">
+            <select id="walletUser"></select>
+            <input id="walletAmount" placeholder="Amount (+ / -)">
+            <button id="walletUpdateBtn">Update Wallet</button>
+          </div>
+        </div>
+
+        <!-- PROFILE -->
+        <div class="view" id="profileView">
+          <h3>Profile</h3>
+          <input id="pAadhar" placeholder="Aadhaar">
+          <input id="pPan" placeholder="PAN">
+          <input id="pEmail" placeholder="Email">
+          <button id="saveProfile">Save</button>
+        </div>
+
+        <!-- TICKETS -->
+        <div class="view" id="ticketView">
+          <h3>Raise Ticket</h3>
+          <textarea id="ticketMsg" placeholder="Your issue..."></textarea>
+          <button id="raiseTicketBtn">Submit</button>
+
+          <h4>Your Tickets</h4>
+          <table>
+            <thead><tr><th>Message</th><th>Reply</th></tr></thead>
+            <tbody id="myTickets"></tbody>
+          </table>
+        </div>
+
+        <!-- ADMIN PANEL -->
+        <div class="view" id="adminView">
+          <h3>Employees</h3>
+          <table>
+            <thead><tr><th>Phone</th><th>Status</th><th>Wallet</th><th>Action</th></tr></thead>
+            <tbody id="empBody"></tbody>
+          </table>
+
+          <h4>Add Employee</h4>
+          <input id="newEmpPhone" placeholder="Phone">
+          <input id="newEmpPass" placeholder="Password">
+          <button id="addEmpBtn">Add Employee</button>
+
+          <h4>Tickets</h4>
+          <table>
+            <thead><tr><th>From</th><th>Message</th><th>Reply</th></tr></thead>
+            <tbody id="adminTickets"></tbody>
+          </table>
+
+          <!-- PAYOUT REQUESTS -->
+          <h4>Payout Requests</h4>
+          <table>
+            <thead><tr><th>Employee</th><th>Amount</th><th>Status</th><th>Action</th></tr></thead>
+            <tbody id="adminPayouts"></tbody>
+          </table>
+        </div>
+
+      </section>
+    </div>
+  </div>
+</div>
+
+<!-- Loading overlay -->
+<div id="loadingOverlay" class="overlay" style="display:flex">
+  <div>
+    <div class="spinner"></div>
+    <div style="text-align:center;margin-top:10px" class="small">Connecting to Firebase…</div>
+  </div>
+</div>
+
+<!-- Firebase SDK -->
+<script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-database-compat.js"></script>
+
+<script>
+/* ---------- Firebase config ---------- */
+const firebaseConfig = {
+  apiKey: "AIzaSyDpII3wimDyFBh5qHgGusoV2vBBW0wSSOQ",
+  authDomain: "feet-x.firebaseapp.com",
+  databaseURL: "https://feet-x-default-rtdb.firebaseio.com/",
+  projectId: "feet-x",
+  storageBucket: "feet-x.firebasestorage.app",
+  messagingSenderId: "71921209896",
+  appId: "1:71921209896:web:51761a63b911dced7cdb1d",
+  measurementId: "G-793DL8ZFQ5"
+};
+
+firebase.initializeApp(firebaseConfig);
+const db = firebase.database();
+/* --------------------------- */
+
+const ADMIN = { username: "854315", password: "2996" };
+let USER = null;
+const $ = id => document.getElementById(id);
+
+function showLoader(txt){ $("loadingOverlay").style.display='flex'; if(txt) $("loadingOverlay").querySelector('.small').innerText = txt; }
+function hideLoader(){ $("loadingOverlay").style.display='none'; }
+
+/* Connection Status */
+db.ref(".info/connected").on("value", snap=>{
+  const v = snap.val();
+  $("connDot").className = 'dot ' + (v ? 'ok':'fail');
+  $("connText").innerText = v ? 'Connected':'Disconnected';
+});
+
+/* Login UI */
+$("roleSelect").onchange = () => {
+  $("empLogin").style.display = $("roleSelect").value === "employee" ? "block" : "none";
+  $("adminLogin").style.display = $("roleSelect").value === "admin" ? "block" : "none";
+};
+
+$("adminLoginBtn").onclick = () => {
+  if ($("adminUser").value === ADMIN.username && $("adminPass").value === ADMIN.password) {
+    USER = { role: "admin" };
+    startDashboard();
+  } else alert("Wrong admin login");
+};
+
+$("empLoginBtn").onclick = async () => {
+  const ph = $("empPhone").value.trim();
+  const pw = $("empPass").value.trim();
+  if(!ph||!pw) return alert('Enter phone and password');
+
+  showLoader('Verifying credentials...');
+
+  const snap = await db.ref("employees/" + ph).get();
+  const emp = snap.val();
+
+  if (emp && emp.password === pw) {
+    if (emp.status === "blocked") return alert("Blocked");
+    USER = { role:"emp", phone:ph };
+    startDashboard();
+  }
+  else alert("Wrong employee login");
+
+  hideLoader();
+};
+
+$("reloadBtn").onclick = ()=> location.reload();
+$("logoutBtn").onclick = ()=> location.reload();
+
+/* Dashboard Start */
+function startDashboard(){
+  $("loginBox").style.display = "none";
+  $("dash").style.display = "block";
+  $("adminMenu").style.display = USER.role === "admin" ? "block":"none";
+
+  document.querySelectorAll("nav .menu").forEach(btn=>{
+    btn.onclick = ()=>{
+      document.querySelectorAll("nav .menu").forEach(x=>x.classList.remove("active"));
+      btn.classList.add("active");
+      document.querySelectorAll(".view").forEach(v=>v.style.display="none");
+      $(btn.dataset.view).style.display="block";
+    };
+  });
+
+  loadRealtime();
+}
+
+/* Realtime Listeners */
+function loadRealtime(){
+  showLoader("Loading dashboard...");
+
+  db.ref("tasks").on("value", s=> renderTasks(s.val()||{}));
+  db.ref("employees").on("value", s=> renderEmployees(s.val()||{}));
+  db.ref("tickets").on("value", s=> renderTickets(s.val()||{}));
+  db.ref("payouts").on("value", s=> renderPayouts(s.val()||{}));
+
+  setTimeout(()=> hideLoader(),1200);
+}
+
+/* Render Tasks */
+function renderTasks(tasks){
+  $("taskBody").innerHTML="";
+  Object.entries(tasks).forEach(([id,t])=>{
+    if(USER.role==="emp" && t.assignedTo !== USER.phone) return;
+    $("taskBody").innerHTML += `
+      <tr>
+        <td>${t.title}</td>
+        <td>${t.status}</td>
+        <td>
+          <select onchange="updateTask('${id}',this.value)">
+            <option value="pending" ${t.status==="pending"?"selected":""}>pending</option>
+            <option value="working" ${t.status==="working"?"selected":""}>working</option>
+            <option value="done" ${t.status==="done"?"selected":""}>done</option>
+          </select>
+        </td>
+      </tr>`;
+  });
+
+  $("adminTaskAdd").style.display = USER.role==="admin" ? "block":"none";
+}
+
+window.updateTask = (id, status)=> 
+  db.ref("tasks/"+id+"/status").set(status);
+
+/* Render Employees */
+function renderEmployees(emps){
+  $("empBody").innerHTML="";
+  $("assignTaskTo").innerHTML="";
+  $("walletUser").innerHTML="";
+
+  Object.entries(emps).forEach(([ph,e])=>{
+    $("empBody").innerHTML += `
+      <tr>
+        <td>${ph}</td>
+        <td>${e.status}</td>
+        <td>${e.wallet||0}</td>
+        <td><button onclick="blockEmp('${ph}')">${e.status==="blocked"?"Unblock":"Block"}</button></td>
+      </tr>`;
+
+    $("assignTaskTo").innerHTML += `<option value="${ph}">${ph}</option>`;
+    $("walletUser").innerHTML += `<option value="${ph}">${ph}</option>`;
+  });
+
+  if(USER.role==="emp"){
+    const me = emps[USER.phone]||{};
+    $("walletBalance").innerText = me.wallet||0;
+  }
+
+  $("walletAdmin").style.display = USER.role==="admin" ? "block":"none";
+}
+
+window.blockEmp = ph => {
+  db.ref("employees/"+ph+"/status").get().then(s=>{
+    const next = s.val()==="blocked" ? "active":"blocked";
+    db.ref("employees/"+ph+"/status").set(next);
+  });
+};
+
+/* Render Tickets */
+function renderTickets(tk){
+  $("myTickets").innerHTML="";
+  $("adminTickets").innerHTML="";
+
+  Object.entries(tk).forEach(([id,t])=>{
+    if(USER.role==="emp" && t.from===USER.phone){
+      $("myTickets").innerHTML += `<tr><td>${t.msg}</td><td>${t.reply||"-"}</td></tr>`;
+    }
+    if(USER.role==="admin"){
+      $("adminTickets").innerHTML += `
+      <tr>
+        <td>${t.from}</td>
+        <td>${t.msg}</td>
+        <td><input id="reply_${id}"><button onclick="replyTicket('${id}')">Send</button><div>${t.reply||"-"}</div></td>
+      </tr>`;
+    }
+  });
+}
+
+window.replyTicket = id => {
+  const text = $("reply_"+id).value;
+  db.ref("tickets/"+id+"/reply").set(text);
+};
+
+/* Add Employee */
+$("addEmpBtn").onclick = ()=>{
+  const ph = $("newEmpPhone").value.trim();
+  const pw = $("newEmpPass").value.trim();
+  if(!ph||!pw) return alert("Required");
+
+  db.ref("employees/"+ph).set({password:pw, wallet:0, status:"active"});
+};
+
+/* Wallet Update */
+$("walletUpdateBtn").onclick = ()=>{
+  const ph = $("walletUser").value;
+  const amt = parseFloat($("walletAmount").value||0);
+
+  db.ref("employees/"+ph+"/wallet").get().then(s=>{
+    const cur = s.val()||0;
+    db.ref("employees/"+ph+"/wallet").set(cur+amt);
+  });
+};
+
+/* Profile Save */
+$("saveProfile").onclick = ()=>{
+  if(!USER.phone) return alert("No employee");
+  db.ref("employees/"+USER.phone).update({
+    aadhaar:$("pAadhar").value.trim(),
+    pan:$("pPan").value.trim(),
+    email:$("pEmail").value.trim()
+  });
+  alert("Profile saved");
+};
+
+/* Tickets */
+$("raiseTicketBtn").onclick = ()=>{
+  const msg = $("ticketMsg").value.trim();
+  if(!msg) return alert("Enter message");
+
+  const id = db.ref("tickets").push().key;
+  db.ref("tickets/"+id).set({
+    from:USER.phone,
+    msg,
+    reply:"",
+    createdAt:Date.now()
+  });
+
+  $("ticketMsg").value="";
+};
+
+/* ------------ PAYOUT SYSTEM ------------ */
+
+/* Employee Requests Payout */
+$("payoutRequestBtn").onclick = ()=>{
+  const amt = parseFloat($("payoutAmount").value||0);
+  if(amt<=0) return alert("Enter valid amount");
+
+  db.ref("employees/"+USER.phone+"/wallet").get().then(snap=>{
+    const bal = snap.val()||0;
+
+    if(amt > bal) return alert("Insufficient balance");
+
+    const id = db.ref("payouts").push().key;
+    db.ref("payouts/"+id).set({
+      phone:USER.phone,
+      amount:amt,
+      status:"pending",
+      createdAt:Date.now()
+    });
+
+    alert("Payout request submitted");
+    $("payoutAmount").value="";
+  });
+};
+
+/* Render Payouts */
+function renderPayouts(payouts){
+  $("myPayouts").innerHTML="";
+  $("adminPayouts").innerHTML="";
+
+  Object.entries(payouts).forEach(([id,p])=>{
+
+    if(USER.role==="emp" && p.phone===USER.phone){
+      $("myPayouts").innerHTML += `
+        <tr>
+          <td>₹${p.amount}</td>
+          <td>${p.status}</td>
+        </tr>`;
+    }
+
+    if(USER.role==="admin"){
+      $("adminPayouts").innerHTML += `
+        <tr>
+          <td>${p.phone}</td>
+          <td>₹${p.amount}</td>
+          <td>${p.status}</td>
+          <td>
+            <button onclick="approvePayout('${id}')">Approve</button>
+            <button onclick="rejectPayout('${id}')">Reject</button>
+          </td>
+        </tr>`;
+    }
+  });
+}
+
+/* Admin Approve Payout */
+window.approvePayout = id=>{
+  db.ref("payouts/"+id).get().then(snap=>{
+    const p = snap.val();
+    if(!p) return;
+
+    db.ref("employees/"+p.phone+"/wallet").get().then(w=>{
+      const bal = w.val()||0;
+      const newBal = bal - p.amount;
+      if(newBal < 0) return alert("Not enough balance!");
+
+      db.ref("employees/"+p.phone+"/wallet").set(newBal);
+      db.ref("payouts/"+id+"/status").set("approved");
+    });
+  });
+};
+
+/* Admin Reject Payout */
+window.rejectPayout = id=>{
+  db.ref("payouts/"+id+"/status").set("rejected");
+};
+</script>
+</body>
+</html>
